@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - "master"
+      - "main"
     tags:
       - "v*"
   pull_request:
     branches:
       - "master"
+      - "main"
 
 env:
   REGISTRY: ghcr.io
@@ -17,9 +19,14 @@ env:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v3
@@ -30,6 +37,55 @@ jobs:
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=long,enable=${{ github.event_name != 'pull_request' }}
+      - name: Build the Buoy image
+        uses: docker/build-push-action@v2
+        with:
+          context: .
+          build-args: BUILD_REVISION=${{ github.sha }}
+          load: true
+          tags: buoy-ci:${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Checkout the Compose configuration
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: hufu-io/fwd-hufu
+          ref: 61e6baa05aa012f3d281da37a0cc25dddedae893
+          path: fwd-deployment
+          persist-credentials: false
+      - name: Verify MQTT and receipt delivery in Compose
+        working-directory: fwd-deployment
+        env:
+          BUOY_IMAGE: buoy-ci:${{ github.sha }}
+          COMPOSE_PROJECT_NAME: buoy-receipt-ci
+        run: |
+          set -euo pipefail
+          cleanup() {
+            status=$?
+            if [[ $status -ne 0 ]]; then docker compose logs --tail 60; fi
+            docker compose down --volumes
+            exit "$status"
+          }
+          trap cleanup EXIT
+          docker compose config -q
+          docker compose up -d --wait --wait-timeout 90
+          docker compose exec -T mqtt mosquitto_pub -h 127.0.0.1 -p 1883 -q 1 -t buoy/ci -m ready
+          docker run --rm --network host -v "$PWD/probe.mjs:/probe.mjs:ro" node:22-alpine \
+            node /probe.mjs http://127.0.0.1:18091/ | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Export the verified image
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          docker save "buoy-ci:$GITHUB_SHA" | gzip > "buoy-$GITHUB_SHA.tar.gz"
+          sha256sum "buoy-$GITHUB_SHA.tar.gz" > "buoy-$GITHUB_SHA.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: verified-buoy-${{ github.sha }}
+          path: |
+            buoy-${{ github.sha }}.tar.gz
+            buoy-${{ github.sha }}.tar.gz.sha256
+          if-no-files-found: error
       - name: Log in to the Container registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v1
@@ -37,10 +93,16 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push
-        uses: docker/build-push-action@v2
-        with:
-          context: .
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+      - name: Publish the verified image
+        if: github.event_name != 'pull_request'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          test -n "$TAGS"
+          while IFS= read -r tag; do
+            docker tag "buoy-ci:$GITHUB_SHA" "$tag"
+            docker push "$tag"
+          done <<< "$TAGS"
+          docker image inspect "buoy-ci:$GITHUB_SHA" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' | tee -a "$GITHUB_STEP_SUMMARY"

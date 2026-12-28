@@ -3,11 +3,15 @@ SHELL := /bin/bash
 PATH  := ./node_modules/.bin:$(PATH)
 
 SRC_FILES := $(shell find src -name '*.ts')
+BUILD_REVISION ?= $(shell git rev-parse --short HEAD 2>/dev/null || printf unknown)
+FWD_HUFU_DIR ?= ../fwd-hufu
+FWD_COMPOSE = BUOY_SOURCE_DIR="$(CURDIR)" BUOY_BUILD_REVISION="$(BUILD_REVISION)" docker compose \
+    -f "$(FWD_HUFU_DIR)/docker-compose.yaml" -f "$(FWD_HUFU_DIR)/docker-compose.build.yaml"
 
 define VERSION_TEMPLATE
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.default = "$(shell node -p 'require("./package.json").version')-$(shell git rev-parse --short HEAD)";
+exports.default = "$(shell node -p 'require("./package.json").version')-$(BUILD_REVISION)";
 endef
 
 all: lib
@@ -17,6 +21,13 @@ lib: $(SRC_FILES) node_modules tsconfig.json
 	tsc -p tsconfig.json --outDir lib && \
 	echo "$$VERSION_TEMPLATE" > lib/version.js && \
 	touch lib
+
+.PHONY: compose-build compose-up
+compose-build:
+	$(FWD_COMPOSE) build buoy
+
+compose-up:
+	$(FWD_COMPOSE) up -d --wait
 
 .PHONY: dev
 dev: node_modules

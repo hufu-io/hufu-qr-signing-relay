@@ -23,3 +23,9 @@ $ docker build .
 <container id>
 $ docker run -d --name buoy <container id>
 ```
+
+## HuFu deployment build
+
+The [fwd-hufu](https://github.com/hufu-io/fwd-hufu) repository owns the runtime configuration for Buoy and Mosquitto. Clone it next to this repository, then run `make compose-build` to build the Buoy image or `make compose-up` to start the Compose stack. Set `FWD_HUFU_DIR` if the checkout is elsewhere.
+
+For a standalone Docker build, pass `--build-arg BUILD_REVISION="$(git rev-parse --short HEAD)"` to include the source revision in the service version.

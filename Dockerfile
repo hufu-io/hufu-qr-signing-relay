@@ -1,4 +1,4 @@
-FROM node:16-alpine as build-stage
+FROM node:16-alpine AS build-stage
 
 WORKDIR /app
 
@@ -6,9 +6,11 @@ WORKDIR /app
 RUN apk add --no-cache \
     bash \
     build-base \
-    git \
     make \
     python3
+
+# Use the node-gyp version bundled with this Node image.
+RUN ln -sf /usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js /usr/local/bin/node-gyp
 
 # install application dependencies
 COPY package.json yarn.lock ./
@@ -18,7 +20,8 @@ RUN JOBS=max yarn install --non-interactive --frozen-lockfile
 COPY . .
 
 # compile sources
-RUN make lib
+ARG BUILD_REVISION=unknown
+RUN make lib BUILD_REVISION="$BUILD_REVISION"
 
 # prune modules
 RUN yarn install --non-interactive --frozen-lockfile --production
