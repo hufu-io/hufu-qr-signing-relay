@@ -1,11 +1,11 @@
-# buoy
+# HuFu QR Signing Relay
 
-POST -> WebSocket forwarder
+Forwards HuFu QR signing callbacks from HTTP POST requests to the matching WebSocket session on `fwd.hufu.io`. The existing Buoy image is published as `ghcr.io/hufu-io/buoy-nodejs`.
 
 ## Usage
 
--   POST to any data to `/<uuid>`
--   UPGRADE a WebSocket on `/<uuid>` to receive data
+-   POST callback data to `/<uuid>`.
+-   Open a WebSocket on `/<uuid>` to receive the callback.
 
 ### Headers
 
