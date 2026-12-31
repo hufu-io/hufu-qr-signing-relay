@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: hufu-io/hufu-relay-deployment
-          ref: 61e6baa05aa012f3d281da37a0cc25dddedae893
+          ref: c69e690b3176ff2d1cdcb21c937512e507e291ab
           path: fwd-deployment
           persist-credentials: false
       - name: Verify MQTT and receipt delivery in Compose
@@ -62,14 +62,14 @@ jobs:
           set -euo pipefail
           cleanup() {
             status=$?
-            if [[ $status -ne 0 ]]; then docker compose logs --tail 60; fi
-            docker compose down --volumes
+            if [[ $status -ne 0 ]]; then docker compose -f docker-compose.qr.yaml logs --tail 60; fi
+            docker compose -f docker-compose.qr.yaml down --volumes
             exit "$status"
           }
           trap cleanup EXIT
-          docker compose config -q
-          docker compose up -d --wait --wait-timeout 90
-          docker compose exec -T mqtt mosquitto_pub -h 127.0.0.1 -p 1883 -q 1 -t buoy/ci -m ready
+          docker compose -f docker-compose.qr.yaml config -q
+          docker compose -f docker-compose.qr.yaml up -d --wait --wait-timeout 90
+          docker compose -f docker-compose.qr.yaml exec -T mqtt mosquitto_pub -h 127.0.0.1 -p 1883 -q 1 -t buoy/ci -m ready
           docker run --rm --network host -v "$PWD/probe.mjs:/probe.mjs:ro" node:22-alpine \
             node /probe.mjs http://127.0.0.1:18091/ | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Export the verified image
