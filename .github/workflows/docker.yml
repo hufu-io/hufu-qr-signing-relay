@@ -49,7 +49,7 @@ jobs:
       - name: Checkout the Compose configuration
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          repository: hufu-io/fwd-hufu
+          repository: hufu-io/hufu-relay-deployment
           ref: 61e6baa05aa012f3d281da37a0cc25dddedae893
           path: fwd-deployment
           persist-credentials: false

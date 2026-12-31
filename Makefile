@@ -4,7 +4,7 @@ PATH  := ./node_modules/.bin:$(PATH)
 
 SRC_FILES := $(shell find src -name '*.ts')
 BUILD_REVISION ?= $(shell git rev-parse --short HEAD 2>/dev/null || printf unknown)
-FWD_HUFU_DIR ?= ../fwd-hufu
+FWD_HUFU_DIR ?= $(if $(wildcard ../hufu-relay-deployment/docker-compose.yaml),../hufu-relay-deployment,../fwd-hufu)
 FWD_COMPOSE = BUOY_SOURCE_DIR="$(CURDIR)" BUOY_BUILD_REVISION="$(BUILD_REVISION)" docker compose \
     -f "$(FWD_HUFU_DIR)/docker-compose.yaml" -f "$(FWD_HUFU_DIR)/docker-compose.build.yaml"
 
